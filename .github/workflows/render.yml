@@ -1,0 +1,46 @@
+name: Render Story Short
+
+on:
+  push:
+    paths:
+      - '*.zip'
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Render Video
+        run: |
+          set -e
+          sudo mkdir -p /content && sudo chmod 777 /content
+          ZIP=$(git log -n 1 --diff-filter=AM --name-only --pretty=format: -- '*.zip' | head -n 1)
+          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
+            ZIP=$(ls -1 *.zip | tail -n 1)
+          fi
+          echo "Rendering: $ZIP"
+          mkdir -p work output
+          unzip -oq "$ZIP" -d work
+          cd work
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          npm install --no-audit --no-fund --silent
+          npx playwright install --with-deps chromium
+          node render.mjs
+          find . /content -maxdepth 2 -name '*.mp4' -exec cp {} ../output/ \; 2>/dev/null || true
+          find . /content -maxdepth 2 -name '*contact*.jpg' -exec cp {} ../output/ \; 2>/dev/null || true
+          ls -lh ../output/
+
+      - name: Upload Finished Video
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-short-mp4
+          path: output/
+          
